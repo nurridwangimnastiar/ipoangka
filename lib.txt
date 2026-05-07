@@ -1,0 +1,197 @@
+use wasm_bindgen::{prelude::*, closure::Closure};
+use web_sys::{Window, Document, HtmlInputElement, HtmlElement};
+
+// Mendapatkan objek jendela dan dokumen
+fn ambil_jendela_dan_dokumen() -> (Window, Document) {
+    let jendela = web_sys::window().expect("Gagal mengakses jendela");
+    let dokumen = jendela.document().expect("Gagal mengakses dokumen");
+    (jendela, dokumen)
+}
+
+// Membuat gaya CSS
+fn buat_css() -> String {
+    r#"
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #f0f4f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 400px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #2d3748;
+            margin-bottom: 25px;
+            font-size: 22px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #4a5568;
+            font-weight: 500;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            font-size: 16px;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: #4299e1;
+            box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.2);
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #4299e1;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #3182ce;
+        }
+
+        .hasil {
+            margin-top: 25px;
+            padding: 15px;
+            background-color: #f7fafc;
+            border-radius: 6px;
+            border-left: 4px solid #4299e1;
+        }
+
+        .hasil h3 {
+            color: #2d3748;
+            margin-bottom: 8px;
+            font-size: 16px;
+        }
+
+        .hasil p {
+            color: #4a5568;
+            font-size: 18px;
+            font-weight: 500;
+        }
+
+        .error {
+            margin-top: 15px;
+            padding: 10px;
+            background-color: #fed7d7;
+            color: #c53030;
+            border-radius: 6px;
+            font-size: 14px;
+            text-align: center;
+        }
+    "#.to_string()
+}
+
+// Membuat struktur HTML utama
+fn buat_html_utama() -> String {
+    r#"
+        <div class="container">
+            <h1>Aplikasi Input - Proses - Output</h1>
+            
+            <div class="input-group">
+                <label for="masukan-angka">Masukkan Angka:</label>
+                <input type="text" id="masukan-angka" placeholder="Contoh: 5, 3.14, -2">
+            </div>
+
+            <button id="tombol-proses">Proses Angka</button>
+
+            <div id="tempat-hasil"></div>
+        </div>
+    "#.to_string()
+}
+
+// Titik masuk aplikasi WebAssembly
+#[wasm_bindgen(start)]
+pub fn mulai() {
+    let (_jendela, dokumen) = ambil_jendela_dan_dokumen();
+
+    // Tambahkan gaya CSS ke kepala dokumen
+    let elemen_gaya = dokumen.create_element("style").unwrap();
+    elemen_gaya.set_inner_html(&buat_css());
+    let kepala = dokumen.head().unwrap();
+    kepala.append_child(&elemen_gaya).unwrap();
+
+    // Tampilkan konten utama
+    let tempat_konten = dokumen.get_element_by_id("tempat-konten").unwrap();
+    let tempat_konten: HtmlElement = tempat_konten.dyn_into().unwrap();
+    tempat_konten.set_inner_html(&buat_html_utama());
+
+    // Ambil elemen masukan dan tempat hasil
+    let masukan_angka: HtmlInputElement = dokumen
+        .get_element_by_id("masukan-angka")
+        .unwrap()
+        .dyn_into()
+        .unwrap();
+
+    let tempat_hasil = dokumen.get_element_by_id("tempat-hasil").unwrap();
+
+    // Tangani kejadian klik tombol
+    let tombol_proses = dokumen.get_element_by_id("tombol-proses").unwrap();
+    let masukan_clone = masukan_angka.clone();
+    let tempat_hasil_clone = tempat_hasil.clone();
+
+    let tindakan = Closure::wrap(Box::new(move || {
+        let teks_masukan = masukan_clone.value().trim().to_string();
+
+        let tampilan = match teks_masukan.parse::<f64>() {
+            Ok(angka) => {
+                // Proses: kuadratkan angka
+                let hasil = angka * angka;
+                format!(
+                    r#"
+                    <div class="hasil">
+                        <h3>Hasil Proses (Kuadrat Angka):</h3>
+                        <p>{}</p>
+                    </div>
+                    "#,
+                    hasil
+                )
+            }
+            Err(_) => {
+                r#"<div class="error">Masukan bukan angka yang valid!</div>"#.to_string()
+            }
+        };
+
+        tempat_hasil_clone.set_inner_html(&tampilan);
+    }) as Box<dyn FnMut()>);
+
+    tombol_proses
+        .add_event_listener_with_callback("click", tindakan.as_ref().unchecked_ref())
+        .unwrap();
+
+    tindakan.forget();
+}
